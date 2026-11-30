@@ -47,3 +47,7 @@ Hold the bar the template sets: open the URL before asking for its value, use `a
 ## gdstack note: expected shellcheck output
 
 `shellcheck` reports two things in the library that you must leave alone. SC1087 (error) on the `[Enter keeps current]` prompt line in `ask` is a false positive: bash expands `$e` and prints the bracket as text (upstream issue #1295, closed as not planned). SC2329 (info) flags helpers your stages don't call. Neither one is a reason to edit the library. Fix only findings in the stages you wrote.
+
+## gdstack note: values the library can't store safely
+
+`ask` and `ask_secret` read one line, and `write_env` writes one `KEY='value'` line. Don't use them for a value that spans lines (a PEM private key, a pretty-printed service-account JSON) or contains an apostrophe: a pasted multi-line value is cut at the first line, and the remaining lines answer the next prompts. For such a value, have a stage tell the human where to save it as a file outside the repo, `ask` for that file's path, check that the file exists, and `write_env` the path instead (for example `GOOGLE_APPLICATION_CREDENTIALS`). If CI needs the content, set the secret from the file in a stage of its own (`gh secret set NAME < "$path"`) rather than through `set_secret`.
