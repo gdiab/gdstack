@@ -134,21 +134,36 @@ ask_secret() {
   printf -v "$key" '%s' "$input"
 }
 
+# >>> gdstack change: write_env (upstream version at 255351f; see UPSTREAM.md) >>>
 # write_env KEY VALUE upserts KEY='VALUE' into ENV_FILE (replaces any existing
 # line) and sets $KEY. Idempotent. Creates ENV_FILE at mode 0600; writes through
-# a symlink and keeps an existing file's mode.
+# a symlink and keeps an existing file's mode. Builds the new file beside the
+# real one and renames it into place, so an interruption, a full disk or an
+# unreadable file leaves the old .env whole; on failure it warns and returns 1.
 write_env() {
-  local key="$1" value="$2" tmp sq="'\\''"
-  [[ -e "$ENV_FILE" ]] || (umask 077 && : > "$ENV_FILE")
-  tmp=$(mktemp)
-  grep -vE "^${key}=" "$ENV_FILE" > "$tmp" || true
-  printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp"
-  cat "$tmp" > "$ENV_FILE"
-  rm -f "$tmp"
+  local key="$1" value="$2" target="$ENV_FILE" link tmp sq="'\\''" rc=0 hops=0
+  while [[ -L "$target" ]]; do
+    (( ++hops > 40 )) && { warn "too many symlinks at $ENV_FILE; left it unchanged"; return 1; }
+    link=$(readlink "$target")
+    if [[ "$link" == /* ]]; then target="$link"; else target="$(dirname "$target")/$link"; fi
+  done
+  [[ -e "$target" ]] || (umask 077 && : > "$target")
+  tmp=$(mktemp "$(dirname "$target")/.wizard-env.XXXXXX") \
+    || { warn "couldn't create a temporary file beside $target; left it unchanged"; return 1; }
+  if ! cp -p "$target" "$tmp" 2>/dev/null; then
+    rm -f "$tmp"; warn "can't read $target; left it unchanged"; return 1
+  fi
+  grep -vE "^${key}=" "$target" > "$tmp" || rc=$?
+  if (( rc > 1 )); then rm -f "$tmp"; warn "can't read $target; left it unchanged"; return 1; fi
+  if ! printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp"; then
+    rm -f "$tmp"; warn "couldn't write $target; left it unchanged"; return 1
+  fi
+  mv -f "$tmp" "$target" || { rm -f "$tmp"; warn "couldn't replace $target; left it unchanged"; return 1; }
   printf -v "$key" '%s' "$value"
   WRITTEN_ENV+=("$key")
   printf '  %s✓ wrote%s %s → %s\n' "$GREEN" "$RESET" "$key" "$ENV_FILE"
 }
+# <<< gdstack change: write_env <<<
 
 # set_secret NAME VALUE sets a GitHub Actions repo secret via gh. Falls back
 # to a warning (and records it) if gh is unavailable or unauthenticated.
