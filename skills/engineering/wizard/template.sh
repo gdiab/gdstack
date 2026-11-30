@@ -140,47 +140,39 @@ ask_secret() {
 # a symlink and keeps an existing file's mode. Builds the new file beside the
 # real one and renames it into place, so an interruption, a full disk or an
 # unreadable file leaves the old .env whole; on failure it warns and returns 1.
-# Ctrl-C or TERM while the temporary copy exists removes it, then restores the
-# caller's traps and re-raises the signal.
-_wizard_env_tmp=""
-_wizard_env_saved_traps=""
-_wizard_env_cleanup() {
-  [[ -n "$_wizard_env_tmp" ]] && rm -f "$_wizard_env_tmp"
-  _wizard_env_tmp=""
-  trap - INT TERM
-  [[ -n "$_wizard_env_saved_traps" ]] && eval "$_wizard_env_saved_traps"
-  _wizard_env_saved_traps=""
-}
-_wizard_env_interrupted() {
-  _wizard_env_cleanup
-  kill -s "$1" "$$"
+# INT and TERM are ignored for the few milliseconds the temporary copy exists
+# (commands it runs inherit that), so no copy is left behind; the caller's traps
+# are restored once, on the way out.
+_write_env_replace() {
+  local key="$1" value="$2" target="$3" tmp sq="'\\''" rc=0
+  tmp=$(mktemp "$(dirname "$target")/.wizard-env.XXXXXX") \
+    || { warn "couldn't create a temporary file beside $target; left it unchanged"; return 1; }
+  if ! cp -p "$target" "$tmp" 2>/dev/null; then
+    rm -f "$tmp"; warn "can't read $target; left it unchanged"; return 1
+  fi
+  grep -vE "^${key}=" "$target" > "$tmp" || rc=$?
+  if (( rc > 1 )); then rm -f "$tmp"; warn "can't read $target; left it unchanged"; return 1; fi
+  if ! printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp"; then
+    rm -f "$tmp"; warn "couldn't write $target; left it unchanged"; return 1
+  fi
+  if ! mv -f "$tmp" "$target"; then
+    rm -f "$tmp"; warn "couldn't replace $target; left it unchanged"; return 1
+  fi
 }
 write_env() {
-  local key="$1" value="$2" target="$ENV_FILE" link sq="'\\''" rc=0 hops=0
+  local key="$1" value="$2" target="$ENV_FILE" link hops=0 traps rc=0
   while [[ -L "$target" ]]; do
     (( ++hops > 40 )) && { warn "too many symlinks at $ENV_FILE; left it unchanged"; return 1; }
     link=$(readlink "$target")
     if [[ "$link" == /* ]]; then target="$link"; else target="$(dirname "$target")/$link"; fi
   done
   [[ -e "$target" ]] || (umask 077 && : > "$target")
-  _wizard_env_saved_traps="$(trap -p INT TERM)"
-  trap '_wizard_env_interrupted INT' INT
-  trap '_wizard_env_interrupted TERM' TERM
-  _wizard_env_tmp=$(mktemp "$(dirname "$target")/.wizard-env.XXXXXX") \
-    || { _wizard_env_cleanup; warn "couldn't create a temporary file beside $target; left it unchanged"; return 1; }
-  if ! cp -p "$target" "$_wizard_env_tmp" 2>/dev/null; then
-    _wizard_env_cleanup; warn "can't read $target; left it unchanged"; return 1
-  fi
-  grep -vE "^${key}=" "$target" > "$_wizard_env_tmp" || rc=$?
-  if (( rc > 1 )); then _wizard_env_cleanup; warn "can't read $target; left it unchanged"; return 1; fi
-  if ! printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$_wizard_env_tmp"; then
-    _wizard_env_cleanup; warn "couldn't write $target; left it unchanged"; return 1
-  fi
-  if ! mv -f "$_wizard_env_tmp" "$target"; then
-    _wizard_env_cleanup; warn "couldn't replace $target; left it unchanged"; return 1
-  fi
-  _wizard_env_tmp=""
-  _wizard_env_cleanup
+  traps=$(trap -p INT TERM)
+  trap '' INT TERM
+  _write_env_replace "$key" "$value" "$target" || rc=$?
+  trap - INT TERM
+  [[ -n "$traps" ]] && eval "$traps"
+  (( rc == 0 )) || return "$rc"
   printf -v "$key" '%s' "$value"
   WRITTEN_ENV+=("$key")
   printf '  %s✓ wrote%s %s → %s\n' "$GREEN" "$RESET" "$key" "$ENV_FILE"

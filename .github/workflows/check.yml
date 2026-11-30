@@ -12,6 +12,9 @@ jobs:
       - run: python3 scripts/check-skills.py
       - run: python3 -m unittest discover -s skills/tools/session-usage/tests
       - run: python3 -m unittest discover -s skills/workflow/retro/tests
+      # SC1087 on the template's ask prompt is a known false positive (see skills/engineering/wizard/UPSTREAM.md).
+      - run: shellcheck --severity=warning -e SC1087 skills/engineering/wizard/template.sh skills/engineering/wizard/tests/test_write_env.sh
+      - run: bash skills/engineering/wizard/tests/test_write_env.sh
   excalidraw:
     runs-on: ubuntu-latest
     defaults:
