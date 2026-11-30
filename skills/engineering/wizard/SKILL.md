@@ -50,4 +50,11 @@ Hold the bar the template sets: open the URL before asking for its value, use `a
 
 ## gdstack note: values the library can't store safely
 
-`ask` and `ask_secret` read one line, and `write_env` writes one `KEY='value'` line. Don't use them for a value that spans lines (a PEM private key, a pretty-printed service-account JSON) or contains an apostrophe: a pasted multi-line value is cut at the first line, and the remaining lines answer the next prompts. For such a value, have a stage tell the human where to save it as a file outside the repo, `ask` for that file's path, check that the file exists, and `write_env` the path instead (for example `GOOGLE_APPLICATION_CREDENTIALS`). If CI needs the content, set the secret from the file in a stage of its own (`gh secret set NAME < "$path"`) rather than through `set_secret`.
+`ask` and `ask_secret` read one line, and `write_env` writes one `KEY='value'` line. Don't use them for a value that spans lines (a PEM private key, a pretty-printed service-account JSON) or contains an apostrophe: a pasted multi-line value is cut at the first line, and the remaining lines answer the next prompts. Route such a value by what its consumer reads:
+
+- **The consumer reads a file path** (check its docs or code, for example `GOOGLE_APPLICATION_CREDENTIALS`): have a stage tell the human where to save the value as a file outside the repo, `ask` for that path, check that the file exists and the path has no apostrophe, and `write_env` the path. If CI needs the content, set the secret from the file in its own stage (`gh secret set NAME < "$path"`), not through `set_secret`.
+- **The consumer needs the value itself:** don't capture it. Give the human a stage that says exactly where to put it by hand, `pause` until they confirm, and add it to the closing summary as done by hand.
+
+## gdstack note: committed wizards
+
+Everything above the `STAGES` marker is the library, and the stages sit below it. When you commit a wizard, add a comment line under the marker naming the gdstack version it was built from. To update a committed wizard, replace everything above its marker with the same part of the current `template.sh`, keep the stages, and verify it again (step 4).
