@@ -139,39 +139,34 @@ ask_secret() {
 # line) and sets $KEY. Idempotent. Creates ENV_FILE at mode 0600; writes through
 # a symlink and keeps an existing file's mode. Builds the new file beside the
 # real one and renames it into place, so an interruption, a full disk or an
-# unreadable file leaves the old .env whole; on failure it warns and returns 1.
-# INT and TERM are ignored for the few milliseconds the temporary copy exists
-# (commands it runs inherit that), so no copy is left behind; the caller's traps
-# are restored once, on the way out.
-_write_env_replace() {
-  local key="$1" value="$2" target="$3" tmp sq="'\\''" rc=0
+# unreadable file leaves the old .env whole; on failure it warns and returns
+# non-zero. The swap runs in a subshell whose own traps remove the temporary
+# copy on exit, INT or TERM, so the caller's traps are never touched and Ctrl-C
+# still stops the wizard.
+_write_env_replace() (
+  key="$1" value="$2" target="$3" tmp="" sq="'\\''" rc=0
+  trap '[[ -n "$tmp" ]] && rm -f "$tmp"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   tmp=$(mktemp "$(dirname "$target")/.wizard-env.XXXXXX") \
-    || { warn "couldn't create a temporary file beside $target; left it unchanged"; return 1; }
-  if ! cp -p "$target" "$tmp" 2>/dev/null; then
-    rm -f "$tmp"; warn "can't read $target; left it unchanged"; return 1
-  fi
+    || { tmp=""; warn "couldn't create a temporary file beside $target; left it unchanged"; exit 1; }
+  cp -p "$target" "$tmp" 2>/dev/null || { warn "can't read $target; left it unchanged"; exit 1; }
   grep -vE "^${key}=" "$target" > "$tmp" || rc=$?
-  if (( rc > 1 )); then rm -f "$tmp"; warn "can't read $target; left it unchanged"; return 1; fi
-  if ! printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp"; then
-    rm -f "$tmp"; warn "couldn't write $target; left it unchanged"; return 1
-  fi
-  if ! mv -f "$tmp" "$target"; then
-    rm -f "$tmp"; warn "couldn't replace $target; left it unchanged"; return 1
-  fi
-}
+  (( rc <= 1 )) || { warn "can't read $target; left it unchanged"; exit 1; }
+  printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp" \
+    || { warn "couldn't write $target; left it unchanged"; exit 1; }
+  mv -f "$tmp" "$target" || { warn "couldn't replace $target; left it unchanged"; exit 1; }
+  tmp=""
+)
 write_env() {
-  local key="$1" value="$2" target="$ENV_FILE" link hops=0 traps rc=0
+  local key="$1" value="$2" target="$ENV_FILE" link hops=0 rc=0
   while [[ -L "$target" ]]; do
     (( ++hops > 40 )) && { warn "too many symlinks at $ENV_FILE; left it unchanged"; return 1; }
     link=$(readlink "$target")
     if [[ "$link" == /* ]]; then target="$link"; else target="$(dirname "$target")/$link"; fi
   done
   [[ -e "$target" ]] || (umask 077 && : > "$target")
-  traps=$(trap -p INT TERM)
-  trap '' INT TERM
   _write_env_replace "$key" "$value" "$target" || rc=$?
-  trap - INT TERM
-  [[ -n "$traps" ]] && eval "$traps"
   (( rc == 0 )) || return "$rc"
   printf -v "$key" '%s' "$value"
   WRITTEN_ENV+=("$key")
