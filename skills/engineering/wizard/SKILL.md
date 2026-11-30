@@ -57,4 +57,4 @@ Hold the bar the template sets: open the URL before asking for its value, use `a
 
 ## gdstack note: committed wizards
 
-Everything above the `STAGES` marker is the library, and the stages sit below it. When you commit a wizard, add a comment line under the marker naming the gdstack version it was built from. To update a committed wizard, replace everything above its marker with the same part of the current `template.sh`, keep the stages, and verify it again (step 4).
+Everything above the `STAGES` marker is the library, and the stages sit below it. When you commit a wizard, add a comment line under the marker naming the gdstack version it was built from. To update a committed wizard, replace everything above its marker with the same part of the current `template.sh`, change the version comment to the new gdstack version, keep the stages, and verify it again (step 4).
