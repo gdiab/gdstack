@@ -11,7 +11,7 @@
 ## Rules
 
 - **One owner per job.** Before adding a skill, check it doesn't compete with an installed skill for the same request (Matt Pocock's plugin, built-in skills, other gdstack skills). Model-invoked skills compete on their description.
-- **User-invoked by default.** Set `disable-model-invocation: true` unless the skill must fire on its own (behaviour rules like `verification-before-completion`, and skills triggered by how the user phrases a request, like `handoff` and `grounded-review`). Quote `description` values in frontmatter.
+- **User-invoked by default.** Set `disable-model-invocation: true` unless the skill must fire on its own (behaviour rules like `verification-before-completion`, skills triggered by how the user phrases a request, like `handoff` and `grounded-review`, and skills that instruction files make part of an agent's own workflow, like `thermo-review`, the structural seat of the review loop that agents run before calling a change done). Quote `description` values in frontmatter.
 - **Public repo.** No employer or client code, names, pricing, hostnames, account ids, personal paths or credentials. Write neutral examples.
 - **No em dashes** in prose.
 - Run `python3 scripts/check-skills.py` before committing.
