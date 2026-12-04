@@ -1,7 +1,6 @@
 ---
 name: thermo-review
-description: "Run an extremely strict maintainability review of a diff: abstraction quality, giant files, spaghetti-condition growth, type and boundary cleanliness. Adapted from Cursor's thermo-nuclear-code-quality-review, with scope detection, per-language guidance, finding classes and a re-review protocol."
-disable-model-invocation: true
+description: "Run an extremely strict maintainability review of a diff: abstraction quality, giant files, spaghetti-condition growth, type and boundary cleanliness. Adapted from Cursor's thermo-nuclear-code-quality-review, with scope detection, per-language guidance, finding classes and a re-review protocol. Use when instructions or a review loop call for thermo-review or a structural / maintainability review seat, or when the user asks for one. Not for a general correctness review."
 ---
 
 <!-- The section from "# Thermo-Nuclear Code Quality Review" through "## Approval Bar" is Cursor's text, unchanged (MIT, © 2026 Cursor: see LICENSE.cursor in this folder; version and merge notes in UPSTREAM.md). Everything under "# gdstack additions" and in languages/ is gdstack's. -->
